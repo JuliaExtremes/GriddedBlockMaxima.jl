@@ -11,8 +11,6 @@ function cvmcriterion(pd::UnivariateDistribution, sample::Vector{<:Real})
 
     T = 1/12/n + sum( ((2*i-1)/2/n - cdf(pd,x[i]) )^2 for i=1:n)
 
-    ω² = T/n
-
-    return ω²
+    return T
 
 end
