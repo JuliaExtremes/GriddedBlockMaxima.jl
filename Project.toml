@@ -19,6 +19,7 @@ GMRF = {url = "https://github.com/jojal5/GMRF.jl"}
 [compat]
 Distributions = "0.25"
 Extremes = "1.0.5"
+LinearAlgebra = "1.12"
 MambaLite = "0.1.3"
 ProgressMeter = "^1.13"
 SparseArrays = "^1.12"
