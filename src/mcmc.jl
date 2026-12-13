@@ -352,7 +352,14 @@ function run_mcmc!(
             sampler.stepsize_xi = update_stepsize(sampler.stepsize_xi, rate_xi)
         end
     end
-    return chain
+
+    # Converting and returning the structure
+    c = (μ = Float32.(chain.μ), σ = Float32.(exp.(chain.ϕ)), ξ = Float32.(chain.ξ), κ₁ = Float32.(chain.κ₁), κ₂ = Float32.(chain.κ₂))
+    C = MCMCChain(c, niter = niter, warmup = warmup)
+
+    res = GriddedGEVFit(y, F_unit, C)
+
+    return res
 end
 
 ## Metropolis-Hastings sampler adjustment
