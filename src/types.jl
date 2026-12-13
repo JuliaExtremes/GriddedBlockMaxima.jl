@@ -187,7 +187,15 @@ function subchain(c::MCMCChain; discard::Int=0, thin::Int=1)
 end
 
 
+"""
+    GriddedGEVFit(data, F_unit, chain)
 
+Store a fitted spatial GEV model for gridded block maxima.
+
+`data` contains one vector of block maxima per grid cell. `F_unit` defines the
+unit-precision iGMRF shared by the location and log-scale fields, and `chain`
+is the `MCMCChain` of retained parameter draws.
+"""
 struct GriddedGEVFit{Y,C<:MCMCChain}
     data::Y
     F_unit::GMRF.iGMRF

@@ -88,3 +88,42 @@ end
         @test occursin("ξ (3,) Float64", detail)
     end
 end
+
+@testset "GriddedGEVFit" begin
+    F_unit = GMRF.iGMRF(2, 3; order=1)
+    y = [Float32[j, j + 1] for j in 1:6]
+    draws = (μ=zeros(6, 3), σ=ones(6, 3), ξ=zeros(3),
+             κ₁=ones(3), κ₂=ones(3))
+    makechain(d) = MCMCChain(d; niter=8, warmup=2, iterations=4:2:8)
+
+    # One row per grid cell
+    chain = makechain(draws)
+    fit = GriddedGEVFit(y, F_unit, chain)
+    @test fit.data === y
+    @test fit.F_unit === F_unit
+    @test fit.chain === chain
+
+    # Two spatial dimensions
+    y_grid = reshape(y, 2, 3)
+    grid_draws = merge(draws, (μ=reshape(draws.μ, 2, 3, 3),
+                               ϕ=reshape(draws.σ, 2, 3, 3)))
+    grid_chain = makechain(grid_draws)
+    grid_fit = GriddedGEVFit(y_grid, F_unit, grid_chain)
+    @test grid_fit.data === y_grid
+    @test grid_fit.chain === grid_chain
+
+    # Invalid precision or dimensions
+    F2 = GMRF.set_precision(F_unit, 2.0)
+    bad_field = makechain(merge(draws, (; σ=ones(3, 2, 3))))
+    bad_scalar = makechain(merge(draws, (; ξ=zeros(1, 3))))
+
+    @test_throws DimensionMismatch GriddedGEVFit(reshape(y, 3, 2), F_unit, chain)
+    @test_throws DimensionMismatch GriddedGEVFit(y, F_unit, bad_field)
+    @test_throws DimensionMismatch GriddedGEVFit(y, F_unit, bad_scalar)
+
+    # Compact and detailed display
+    @test repr(fit) == "GriddedGEVFit(2 × 3 grid, iGMRF order 1)"
+    detail = repr("text/plain", fit)
+    @test occursin(summary(y), detail)
+    @test occursin(repr("text/plain", chain), detail)
+end
