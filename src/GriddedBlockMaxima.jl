@@ -12,4 +12,6 @@ module GriddedBlockMaxima
     include("mcmc.jl")
     include("utils.jl")
 
+    export MCMCChain, GriddedGEVFit, subchain
+    
 end

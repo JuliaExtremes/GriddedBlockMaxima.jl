@@ -111,4 +111,120 @@ function Base.show(io::IO, ::MIME"text/plain", sampler::MHSampler;
     print(io, prefix, "  u (uniform draws) = ", sampler.u)
 end
 
+"""
+    MCMCChain(draws; niter, warmup=0, iterations=1:niter)
 
+Store MCMC draws as a named tuple with one array per parameter.
+
+Index `k` along the last dimension of each array corresponds to original
+iteration `iterations[k]`. `niter` counts all states, including the initial
+state, and `warmup` counts the warmup transitions.
+"""
+struct MCMCChain{D<:NamedTuple,R<:AbstractRange{Int}}
+    draws::D
+    iterations::R
+    niter::Int
+    warmup::Int
+
+    function MCMCChain(draws::D; niter::Int, warmup::Int=0,
+                       iterations::AbstractRange{Int}=1:niter) where {D<:NamedTuple}
+        0 <= warmup < niter || throw(ArgumentError("expected 0 ≤ warmup < niter"))
+        !isempty(iterations) && step(iterations) > 0 &&
+            1 <= first(iterations) <= last(iterations) <= niter ||
+            throw(ArgumentError("iterations must be increasing and within 1:niter"))
+
+        for (name, A) in pairs(draws)
+            A isa AbstractArray && ndims(A) > 0 ||
+                throw(ArgumentError("$name must have an iteration axis"))
+            axes(A, ndims(A)) == axes(iterations, 1) ||
+                throw(DimensionMismatch("inconsistent iteration axis for $name"))
+        end
+
+        return new{D,typeof(iterations)}(draws, iterations, niter, warmup)
+    end
+end
+
+function Base.show(io::IO, c::MCMCChain)
+    print(io, "MCMCChain(retained states = ", length(c.iterations), "/", c.niter, ")")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", c::MCMCChain)
+    iters = c.iterations
+
+    println(io, c)
+    println(io, "  Warmup transitions       = ", c.warmup)
+    println(io, "  Initial states discarded = ", first(iters) - 1)
+    println(io, "  Retained iterations      = ", first(iters), " to ", last(iters),
+            " (thinning interval = ", step(iters), ")")
+    print(io, "  Parameters")
+
+    for (name, draws) in pairs(c.draws)
+        print(io, "\n    ", name, "  ", size(draws), "  ", eltype(draws))
+    end
+
+    return nothing
+end
+
+"""
+    subchain(c::MCMCChain; discard=0, thin=1)
+
+Return a subchain starting at stored position `discard + 1` in `c` and keeping
+one state every `thin` positions.
+
+The draws are views into the arrays of `c`. The subchain preserves the original
+iteration numbers, `niter`, and `warmup`.
+"""
+function subchain(c::MCMCChain; discard::Int=0, thin::Int=1)
+    n = length(c.iterations)
+    0 <= discard < n || throw(ArgumentError("discard must be in 0:$(n - 1)"))
+    thin >= 1 || throw(ArgumentError("thin must be positive"))
+
+    k = (discard + 1):thin:n
+    draws = map(A -> selectdim(A, ndims(A), k), c.draws)
+
+    return MCMCChain(draws; niter=c.niter, warmup=c.warmup,
+                     iterations=c.iterations[k])
+end
+
+
+
+struct GriddedGEVFit{Y,C<:MCMCChain}
+    data::Y
+    F_unit::GMRF.iGMRF
+    chain::C
+
+    function GriddedGEVFit(data::AbstractArray{<:AbstractVector{<:Real}}, F_unit::GMRF.iGMRF, chain::MCMCChain)
+
+        grid = (F_unit.G.m₁, F_unit.G.m₂)
+        m = prod(grid)
+        n = length(chain.iterations)
+
+        size(data) in ((m,), grid) ||
+            throw(DimensionMismatch("expected one observation vector per cell of grid $grid"))
+
+        for name in (:μ, :σ)
+            size(chain.draws[name]) in ((m, n), (grid..., n)) ||
+                throw(DimensionMismatch("$name has incompatible dimensions for grid $grid and $n retained draws"))
+        end
+
+        for name in (:ξ, :κ₁, :κ₂)
+            size(chain.draws[name]) == (n,) ||
+                throw(DimensionMismatch("$name must be a vector of $n retained draws"))
+        end
+
+        return new{typeof(data),typeof(chain)}(data, F_unit, chain)
+    end
+end
+
+function Base.show(io::IO, fit::GriddedGEVFit)
+    F = fit.F_unit
+    print(io, "GriddedGEVFit(", F.G.m₁, " × ", F.G.m₂,
+          " grid, iGMRF order ", F.order, ")")
+end
+
+function Base.show(io::IO, mime::MIME"text/plain", fit::GriddedGEVFit)
+    println(io, fit)
+    println(io, "  Data  = ", summary(fit.data))
+    print(io, "  Chain = ")
+    show(io, mime, fit.chain)
+end

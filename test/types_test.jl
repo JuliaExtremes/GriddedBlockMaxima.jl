@@ -46,3 +46,45 @@ end
     @test_throws ArgumentError MHSampler(μsteps, [0.3, Inf], 0.05, δ, u)
     @test_throws ArgumentError MHSampler(μsteps, ϕsteps, NaN, δ, u)
 end
+
+@testset "MCMCChain" begin
+    μ = reshape(collect(1.0:26.0), 2, 13)
+    ξ = collect(1.0:13.0)
+    draws = (; μ, ξ)
+    c = MCMCChain(draws; niter=13, warmup=2)
+
+    @testset "constructor" begin
+        @test c.draws === draws
+        @test c.iterations == 1:13
+        @test_throws ArgumentError MCMCChain(draws; niter=13, warmup=13)
+        @test_throws ArgumentError MCMCChain(draws; niter=13, iterations=2:14)
+        @test_throws DimensionMismatch MCMCChain((; μ, ξ=ξ[1:12]); niter=13)
+    end
+
+    trimmed = subchain(c; discard=c.warmup + 1, thin=2)
+    post = subchain(trimmed; thin=2)
+    expected = 4:4:12
+
+    @testset "subchain" begin
+        @test post.iterations == expected
+        @test (post.niter, post.warmup) == (13, 2)
+        @test post.draws == (μ=μ[:, expected], ξ=ξ[expected])
+        @test_throws ArgumentError subchain(post; discard=3)
+        @test_throws ArgumentError subchain(c; thin=0)
+
+        # The subchain shares storage with the original draws.
+        μ[1, 4] = -1.0
+        @test post.draws.μ[1, 1] == -1.0
+    end
+
+    @testset "show" begin
+        @test repr(post) == "MCMCChain(retained states = 3/13)"
+
+        detail = replace(repr("text/plain", post), r"\s+" => " ")
+        @test occursin("Warmup transitions = 2", detail)
+        @test occursin("Initial states discarded = 3", detail)
+        @test occursin("4 to 12 (thinning interval = 4)", detail)
+        @test occursin("μ (2, 3) Float64", detail)
+        @test occursin("ξ (3,) Float64", detail)
+    end
+end
