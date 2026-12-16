@@ -127,3 +127,17 @@ end
     @test occursin(summary(y), detail)
     @test occursin(repr("text/plain", chain), detail)
 end
+
+@testset "conditional_dic" begin
+    import GriddedBlockMaxima: conditional_dic
+    y = [[0.0] for _ in 1:4]
+    a = log(2.0)
+    μ = repeat([0.0 -a a -a a], 4, 1)
+    draws = (; μ, σ=ones(4, 5), ξ=zeros(5), κ₁=ones(5), κ₂=ones(5))
+    chain = MCMCChain(draws; niter=5, warmup=1)
+    fit = GriddedGEVFit(y, iGMRF(2, 2), chain)
+
+    d = conditional_dic(fit)
+    @test d.sampling_indices == 2:5
+    @test [d.D̄, d.D̂, d.pD, d.DIC] ≈ [10, 8, 2, 12]
+end

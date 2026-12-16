@@ -353,8 +353,8 @@ function run_mcmc!(
         end
     end
 
-    # Converting and returning the structure
-    c = (μ = Float32.(chain.μ), σ = Float32.(exp.(chain.ϕ)), ξ = Float32.(chain.ξ), κ₁ = Float32.(chain.κ₁), κ₂ = Float32.(chain.κ₂))
+    # Creating and returning the structure
+    c = (μ = chain.μ, σ = exp.(chain.ϕ), ξ = chain.ξ, κ₁ = chain.κ₁, κ₂ = chain.κ₂)
     C = MCMCChain(c, niter = niter, warmup = warmup)
 
     res = GriddedGEVFit(y, F_unit, C)

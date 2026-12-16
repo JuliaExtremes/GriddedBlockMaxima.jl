@@ -236,3 +236,55 @@ function Base.show(io::IO, mime::MIME"text/plain", fit::GriddedGEVFit)
     print(io, "  Chain = ")
     show(io, mime, fit.chain)
 end
+
+"""
+    conditional_dic(fm::GriddedGEVFit)
+
+Compute the conditional DIC from the retained post-warmup draws.
+Return `DIC`, `pD`, the mean deviance `D̄`, the deviance `D̂` at the posterior
+means of `(μ, log(σ), ξ)`, and the original iteration numbers `sampling_indices`.
+"""
+function conditional_dic(fm::GriddedGEVFit)
+
+    chain = fm.chain
+    draws = chain.draws
+    iterations = chain.iterations
+
+    sampling_indices = (chain.warmup+1):chain.niter
+    n = length(sampling_indices)
+
+    y = vec(fm.data)
+    μ = Float64.(draws.μ[:, sampling_indices])
+    ϕ = log.(Float64.(draws.σ[:, sampling_indices]))
+    ξ = Float64.(draws.ξ[sampling_indices])
+
+    μ̄ = dropdims(mean(μ, dims=2), dims=2)
+    ϕ̄ = dropdims(mean(ϕ, dims=2), dims=2)
+    ξ̄ = mean(ξ)
+
+    D̄ᵢ = Vector{Float64}(undef, length(y))
+    D̂ᵢ = Vector{Float64}(undef, length(y))
+
+    @showprogress Threads.@threads for i in eachindex(y)
+
+        sum_loglike = 0.0
+
+        μᵢ = view(μ, i, :)
+        ϕᵢ = view(ϕ, i, :)
+
+        for k in eachindex(sampling_indices)
+            sum_loglike += gev_loglikelihood(y[i], μᵢ[k], ϕᵢ[k], ξ[k])
+        end
+
+        D̄ᵢ[i] = -2 * sum_loglike/n
+        D̂ᵢ[i] = -2 * gev_loglikelihood(y[i], μ̄[i], ϕ̄[i], ξ̄)
+
+    end
+
+    D̄ = sum(D̄ᵢ)
+    D̂ = sum(D̂ᵢ)
+    pD = D̄ - D̂
+
+    return (; DIC = D̄ + pD, pD, D̄, D̂, sampling_indices)
+
+end
