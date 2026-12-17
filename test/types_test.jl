@@ -141,3 +141,28 @@ end
     @test d.sampling_indices == 2:5
     @test [d.D̄, d.D̂, d.pD, d.DIC] ≈ [10, 8, 2, 12]
 end
+
+@testset "convert_draw_type" begin
+    import GriddedBlockMaxima.convert_draw_type
+
+    draws = (μ=fill(0.1, 4, 2), σ=ones(4, 2), ξ=zeros(2),
+             κ₁=ones(2), κ₂=ones(2))
+    chain = MCMCChain(draws; niter=4, warmup=1, iterations=2:2:4)
+    fm = GriddedGEVFit([[0.0] for _ in 1:4], iGMRF(2, 2), chain)
+
+    chain32 = convert_draw_type(chain, Float32)
+    fm32 = convert_draw_type(fm, Float32)
+
+    @testset "chain conversion" begin
+        @test all(A -> eltype(A) === Float32, chain32.draws)
+        @test chain32.draws == map(A -> Float32.(A), draws)
+        @test (chain32.niter, chain32.warmup, chain32.iterations) == (4, 1, 2:2:4)
+    end
+
+    @testset "GriddedGEVFit conversion" begin
+        @test all(A -> eltype(A) === Float32, fm32.chain.draws)
+        @test fm32.chain.draws == chain32.draws
+        @test fm32.data === fm.data
+        @test fm32.F_unit === fm.F_unit
+    end
+end

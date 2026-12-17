@@ -186,6 +186,20 @@ function subchain(c::MCMCChain; discard::Int=0, thin::Int=1)
                      iterations=c.iterations[k])
 end
 
+"""
+    convert_draw_type(chain::MCMCChain, T::Type{<:AbstractFloat})
+
+Return a chain with dense draw arrays of element type `T` and the original
+iteration metadata.
+"""
+function convert_draw_type(chain::MCMCChain, T::Type{<:AbstractFloat})
+
+    converted_draws = map(A -> convert(Array{T}, A), chain.draws)
+    converted_chain = MCMCChain(converted_draws; niter = chain.niter, warmup = chain.warmup, iterations = chain.iterations)
+
+    return converted_chain
+
+end
 
 """
     GriddedGEVFit(data, F_unit, chain)
@@ -235,6 +249,20 @@ function Base.show(io::IO, mime::MIME"text/plain", fit::GriddedGEVFit)
     println(io, "  Data  = ", summary(fit.data))
     print(io, "  Chain = ")
     show(io, mime, fit.chain)
+end
+
+"""
+    convert_draw_type(fm::GriddedGEVFit, T::Type{<:AbstractFloat})
+
+Return a fit with its MCMC draws stored as dense arrays of element type `T`.
+Reuse the data and spatial field, and preserve the chain's iteration metadata.
+"""
+function convert_draw_type(fm::GriddedGEVFit, T::Type{<:AbstractFloat})
+
+    converted_chain = convert_draw_type(fm.chain, T)
+
+    return GriddedGEVFit(fm.data, fm.F_unit, converted_chain)
+
 end
 
 """
